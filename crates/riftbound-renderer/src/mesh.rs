@@ -286,7 +286,7 @@ fn character_data() -> (Vec<MeshVertex>, Vec<u16>) {
             let b = u16::try_from(bottom).expect("character mesh vertex count fits u16");
             let c = u16::try_from(top + 1).expect("character mesh vertex count fits u16");
             let d = u16::try_from(bottom + 1).expect("character mesh vertex count fits u16");
-            indices.extend_from_slice(&[a, b, c, c, b, d]);
+            indices.extend_from_slice(&[a, c, b, c, d, b]);
         }
     }
     (vertices, indices)
@@ -1560,6 +1560,23 @@ mod tests {
         assert_eq!(vertices.len(), 221);
         assert_eq!(indices.len(), 1_152);
         assert!(super::valid_index_data(vertices.len(), &indices));
+        for triangle in indices.chunks_exact(3) {
+            let a = vertices[usize::from(triangle[0])].position;
+            let b = vertices[usize::from(triangle[1])].position;
+            let c = vertices[usize::from(triangle[2])].position;
+            let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+            let normal = [
+                ab[1] * ac[2] - ab[2] * ac[1],
+                ab[2] * ac[0] - ab[0] * ac[2],
+                ab[0] * ac[1] - ab[1] * ac[0],
+            ];
+            let center = [a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]];
+            let facing = normal[0] * center[0] + normal[1] * center[1] + normal[2] * center[2];
+            if facing.abs() > 1.0e-6 {
+                assert!(facing > 0.0);
+            }
+        }
         assert!(vertices.iter().all(|vertex| {
             vertex.position.iter().all(|value| value.is_finite())
                 && vertex.color.iter().all(|value| value.is_finite())
