@@ -193,7 +193,7 @@ impl Mesh {
     /// Chunks are 64 world units wide. Adjacent chunks sample identical border coordinates.
     #[must_use]
     pub fn world_terrain_chunk(device: &wgpu::Device, chunk_x: i32, chunk_z: i32) -> Option<Self> {
-        let (vertices, indices) = world_terrain_chunk_data(chunk_x, chunk_z, 9)?;
+        let (vertices, indices) = world_terrain_chunk_data(chunk_x, chunk_z, 17)?;
         Self::from_data(
             device,
             &vertices,
@@ -209,7 +209,7 @@ impl Mesh {
         chunk_x: i32,
         chunk_z: i32,
     ) -> Option<Self> {
-        let (vertices, indices) = world_terrain_chunk_data(chunk_x, chunk_z, 5)?;
+        let (vertices, indices) = world_terrain_chunk_data(chunk_x, chunk_z, 9)?;
         Self::from_data(
             device,
             &vertices,
@@ -863,7 +863,7 @@ fn world_terrain_chunk_data(
     chunk_z: i32,
     side: usize,
 ) -> Option<(Vec<MeshVertex>, Vec<u16>)> {
-    if ![5, 9].contains(&side) {
+    if ![5, 9, 17].contains(&side) {
         return None;
     }
     // Keep world coordinates inside the sampler's documented precision range.
@@ -914,12 +914,10 @@ fn world_terrain_chunk_data(
         }
     }
 
-    // A 9x9 detailed edge meets a 5x5 distant edge at every second
-    // vertex. Collapse each intervening detailed edge height onto the line
-    // between those shared coarse samples. This makes the two boundary
-    // polylines geometrically identical, avoiding T-junction cracks without
-    // requiring the streamer to rebuild neighbours when their LOD changes.
-    if side == 9 {
+    // Adjacent terrain LODs use grids whose intervals differ by exactly two.
+    // Collapse odd edge samples onto their shared coarse-edge segments so 5x5,
+    // 9x9, and 17x17 chunks meet without T-junction cracks or neighbour rebuilds.
+    if side > 5 {
         for index in (1..side - 1).step_by(2) {
             for edge_index in [
                 index,

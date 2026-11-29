@@ -150,7 +150,7 @@ impl Renderer {
         });
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("riftbound-camera-uniform"),
-            contents: &camera_bytes(config.width, config.height, [0.0; 3], 0.588, 0.40, 6.2),
+            contents: &camera_bytes(config.width, config.height, [0.0; 3], 0.588, 0.48, 9.5),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let camera_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -247,7 +247,7 @@ impl Renderer {
             camera_offset: [0.0; 3],
             camera_yaw: 0.588,
             camera_pitch: 0.40,
-            camera_distance: 6.2,
+            camera_distance: 9.5,
         })
     }
 
@@ -1275,7 +1275,7 @@ fn camera_bytes(
         1.0,
     ];
     let near = 0.1_f32;
-    let far = 100.0_f32;
+    let far = 420.0_f32;
     let focal = 1.0 / (45.0_f32.to_radians() * 0.5).tan();
     let projection = [
         focal / aspect,

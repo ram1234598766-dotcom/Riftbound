@@ -57,7 +57,7 @@ fn fs_main(input: VertexOutput) -> @location(0) vec4<f32> {
 
     // Soft distance haze blends into the same deep-blue environment palette.
     let view_distance = distance(input.world_position, camera.eye_position.xyz);
-    let fog_amount = smoothstep(20.0, 72.0, view_distance);
+    let fog_amount = smoothstep(90.0, 320.0, view_distance);
     let fog_color = vec3<f32>(0.018, 0.032, 0.075);
     let atmospheric_color = mix(lit_color, fog_color, fog_amount);
     return vec4<f32>(atmospheric_color, 1.0);
