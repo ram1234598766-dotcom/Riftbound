@@ -105,26 +105,28 @@ function renderRift3D(){
  if(sceneCanvas.width!==w||sceneCanvas.height!==h){sceneCanvas.width=w;sceneCanvas.height=h;gl.viewport(0,0,w,h)}
  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.useProgram(glProgram);
  const cx=player.x,cz=player.y,eye=[cx+520,760,cz+680],view=lookAt(eye,[cx,0,cz],[0,1,0]),proj=perspective(.92,w/h,1,4000),vp=mul4(proj,view);
- drawMesh('cube',modelMatrix(1100,-24,750,2300,40,1600),vp,[.055,.105,.16,1]);
- // Shared LAN vehicle replicated by the host.
- const car=network.vehicle;drawMesh('cube',modelMatrix(car.x,24,car.y,76,28,132,car.heading),vp,[.12,.72,.82,1]);drawMesh('cube',modelMatrix(car.x,43,car.y-5,48,22,65,car.heading),vp,[.08,.18,.24,1]);
- // Arena perimeter and cover geometry.
- for(const b of walls)drawMesh('cube',modelMatrix(b.x+b.w/2,42,b.y+b.h/2,b.w,84,b.h),vp,[.09,.18,.24,1]);
- // Low-contrast floor grid and luminous perimeter accents.
- for(let x=120;x<2200;x+=WORLD_GRID_STEP)drawMesh('cube',modelMatrix(x,0,750,2,1,1450),vp,[.09,.17,.23,1]);
- for(let z=120;z<1500;z+=WORLD_GRID_STEP)drawMesh('cube',modelMatrix(1100,0,z,2150,1,2),vp,[.09,.17,.23,1]);
- for(let x=90;x<2200;x+=PERIMETER_STEP){drawMesh('cube',modelMatrix(x,1,55,100,3,5),vp,[.08,.42,.48,1]);drawMesh('cube',modelMatrix(x,1,1445,100,3,5),vp,[.08,.42,.48,1])}
- drawMesh('octa',modelMatrix(1100,8,750,125,20,125),vp,[.08,.65,.72,.48]);
+ // Layered terrain with natural colour variation and a readable main road.
+ drawMesh('cube',modelMatrix(1100,-34,750,2600,60,1900),vp,[.105,.19,.13,1]);
+ for(let x=180;x<2200;x+=220)for(let z=140;z<1500;z+=210){const n=Math.sin(x*.017+z*.011);drawMesh('cube',modelMatrix(x,-2,z,214,3,204),vp,n>.25?[.16,.27,.16,1]:n<-.35?[.20,.23,.17,1]:[.13,.23,.14,1]);}
+ drawMesh('cube',modelMatrix(1100,1,750,2400,5,188),vp,[.12,.14,.16,1]);
+ drawMesh('cube',modelMatrix(1100,4,642,2400,2,8),vp,[.48,.39,.24,1]);drawMesh('cube',modelMatrix(1100,4,858,2400,2,8),vp,[.48,.39,.24,1]);
+ for(let x=70;x<2250;x+=115)drawMesh('cube',modelMatrix(x,5,750,54,1.5,4),vp,[.82,.78,.58,1]);
+ // Tree groves and rocks frame the road; positions are deterministic for multiplayer clients.
+ for(let x=100;x<2250;x+=145)for(const side of [-1,1]){const z=750+side*(185+((x*7)%115));const h=54+((x*13)%35);drawMesh('cube',modelMatrix(x,h*.34,z,15,h*.68,15),vp,[.28,.19,.12,1]);drawMesh('octa',modelMatrix(x,h+17,z,54,76,54),vp,[.13,.34,.19,1]);drawMesh('octa',modelMatrix(x+13,h+49,z-5,37,53,37),vp,[.19,.43,.22,1]);if(x%290===100)drawMesh('octa',modelMatrix(x+48,13,z+48,35,22,30),vp,[.34,.36,.29,1]);}
+ // Vehicle body, cabin, hood, bumpers, lights and four wheels.
+ const car=network.vehicle;drawMesh('cube',modelMatrix(car.x,23,car.y,82,25,142,car.heading),vp,[.72,.22,.09,1]);drawMesh('cube',modelMatrix(car.x,43,car.y-7,57,27,72,car.heading),vp,[.10,.20,.25,1]);drawMesh('cube',modelMatrix(car.x,36,car.y+48,72,13,42,car.heading),vp,[.88,.34,.12,1]);drawMesh('cube',modelMatrix(car.x,16,car.y-74,86,9,8,car.heading),vp,[.12,.13,.15,1]);
+ for(const side of [-1,1])for(const end of [-1,1])drawMesh('octa',modelMatrix(car.x+side*43,14,car.y+end*48,18,27,18,car.heading),vp,[.035,.045,.055,1]);
+ drawMesh('cube',modelMatrix(car.x-25,30,car.y+72,15,10,5,car.heading),vp,[1,.78,.36,1]);drawMesh('cube',modelMatrix(car.x+25,30,car.y+72,15,10,5,car.heading),vp,[1,.78,.36,1]);
+ for(const b of walls)drawMesh('cube',modelMatrix(b.x+b.w/2,30,b.y+b.h/2,b.w,60,b.h),vp,[.25,.29,.27,1]);
  for(const shard of shards)if(!shard.taken){const bob=Math.sin(time*2+shard.phase)*7;drawMesh('octa',modelMatrix(shard.x,38+bob,shard.y,25,48,25,time*.7+shard.phase),vp,[.28,.9,1,1])}
  for(const e of enemies){if(e.hp<=0)continue;drawMesh('octa',modelMatrix(e.x,32,e.y,38,48,38,e.phase*.3),vp,e.stun>0?[1,.55,.65,1]:[.72,.12,.28,1]);drawMesh('cube',modelMatrix(e.x,62,e.y,17,12,17,0),vp,[1,.7,.75,1])}
  for(const remote of network.players.values()){drawMesh('octa',modelMatrix(remote.x,40,remote.y,25,56,25,remote.face),vp,[.68,.5,1,1])}
- drawMesh('cube',modelMatrix(player.x,39,player.y,34,58,26,player.face),vp,player.inv>0&&Math.floor(time*18)%2===0?[.5,.85,1,.6]:[.75,.94,1,1]);
- drawMesh('octa',modelMatrix(player.x,78,player.y,21,22,21,player.face),vp,[.18,.72,.86,1]);
- drawMesh('cube',modelMatrix(player.x-19,38,player.y+7,17,39,17,-player.face*.25),vp,[.12,.27,.37,1]);
- drawMesh('cube',modelMatrix(player.x-10,10,player.y-8,11,22,12,player.face),vp,[.18,.42,.52,1]);
- drawMesh('cube',modelMatrix(player.x+10,10,player.y+8,11,22,12,player.face),vp,[.18,.42,.52,1]);
- drawMesh('cube',modelMatrix(player.x+20,37,player.y-4,11,35,11,player.face-.2),vp,[.22,.48,.58,1]);
- drawMesh('cube',modelMatrix(player.x-20,37,player.y+4,11,35,11,player.face+.2),vp,[.22,.48,.58,1]);
+ const stride=Math.sin(time*11)*Math.min(1,Math.hypot(player.vx,player.vy)/90)*7;
+ drawMesh('cube',modelMatrix(player.x,39,player.y,27,43,20,player.face),vp,player.inv>0&&Math.floor(time*18)%2===0?[.5,.85,1,.6]:[.12,.48,.62,1]);
+ drawMesh('octa',modelMatrix(player.x,72,player.y,17,18,17,player.face),vp,[.78,.57,.38,1]);
+ drawMesh('cube',modelMatrix(player.x,47,player.y-1,30,12,23,player.face),vp,[.08,.16,.23,1]);
+ drawMesh('cube',modelMatrix(player.x-9,13+stride,player.y-5,9,25,10,player.face),vp,[.10,.20,.29,1]);drawMesh('cube',modelMatrix(player.x+9,13-stride,player.y+5,9,25,10,player.face),vp,[.10,.20,.29,1]);
+ drawMesh('cube',modelMatrix(player.x+19,40,player.y-4,9,29,9,player.face-.12),vp,[.18,.55,.66,1]);drawMesh('cube',modelMatrix(player.x-19,40,player.y+4,9,29,9,player.face+.12),vp,[.18,.55,.66,1]);
 }
 try{initRift3D();if(!glReady)throw new Error('WebGL is unavailable')}catch(error){console.warn('3D renderer unavailable; retaining 2D fallback',error);sceneCanvas.style.display='none';document.getElementById('game').style.opacity='1'}
 
