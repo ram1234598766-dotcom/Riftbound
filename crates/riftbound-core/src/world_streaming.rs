@@ -55,7 +55,7 @@ impl Default for WorldChunkConfig {
     fn default() -> Self {
         Self {
             detailed_radius: 1,
-            active_radius: 2,
+            active_radius: 3,
         }
     }
 }
@@ -610,7 +610,7 @@ mod tests {
         let mut streamer = WorldChunkStreamer::standard();
         assert!(streamer.update_focus(0.0, 0.0));
         let chunks = streamer.active_chunks();
-        assert_eq!(chunks.len(), 25);
+        assert_eq!(chunks.len(), 49);
         assert_eq!(
             chunks
                 .iter()
@@ -623,7 +623,7 @@ mod tests {
                 .iter()
                 .filter(|chunk| chunk.lod == WorldChunkLod::Distant)
                 .count(),
-            16
+            40
         );
         assert_eq!(chunks[0].coord, WorldChunkCoord { x: 0, z: 0 });
     }
@@ -667,7 +667,7 @@ mod tests {
     #[test]
     fn focus_reserves_room_for_the_entire_window_at_sampler_limits() {
         let mut streamer = WorldChunkStreamer::standard();
-        let safe_chunk = f32::from(i16::try_from(MAX_SAMPLED_CHUNK - 2).unwrap_or_default());
+        let safe_chunk = f32::from(i16::try_from(MAX_SAMPLED_CHUNK - 3).unwrap_or_default());
         let max_safe = safe_chunk * WORLD_CHUNK_SIZE;
         let min_safe = -safe_chunk * WORLD_CHUNK_SIZE;
         assert!(streamer.update_focus(max_safe, min_safe));
@@ -688,15 +688,15 @@ mod tests {
     fn focus_updates_report_incremental_chunk_changes() {
         let mut streamer = WorldChunkStreamer::standard();
         assert!(streamer.update_focus(0.0, 0.0));
-        assert_eq!(streamer.changes().added().len(), 25);
+        assert_eq!(streamer.changes().added().len(), 49);
         assert_eq!(streamer.changes().removed(), []);
 
         assert!(streamer.update_focus(WORLD_CHUNK_SIZE, 0.0));
         let changes = streamer.changes().clone();
-        assert_eq!(changes.added().len(), 5);
-        assert_eq!(changes.removed().len(), 5);
+        assert_eq!(changes.added().len(), 7);
+        assert_eq!(changes.removed().len(), 7);
         assert_ne!(changes.updated(), []);
-        assert_eq!(streamer.active_chunks().len(), 25);
+        assert_eq!(streamer.active_chunks().len(), 49);
 
         assert!(!streamer.update_focus(WORLD_CHUNK_SIZE + 1.0, 0.0));
         assert_eq!(streamer.changes(), &changes);
@@ -720,7 +720,7 @@ mod tests {
                 .slot_index,
             original.slot_index
         );
-        assert!(slots.slot_for(WorldChunkCoord { x: -2, z: 0 }).is_none());
+        assert!(slots.slot_for(WorldChunkCoord { x: -4, z: 0 }).is_none());
     }
 
     #[test]
@@ -729,7 +729,7 @@ mod tests {
         let mut slots = WorldChunkSlotMap::for_config(WorldChunkConfig::default());
         assert!(streamer.update_focus(0.0, 0.0));
         assert!(slots.apply_changes(streamer.changes()));
-        assert_eq!(slots.occupied(), 25);
+        assert_eq!(slots.occupied(), 49);
         let retained = slots
             .slots()
             .iter()
@@ -743,7 +743,7 @@ mod tests {
 
         assert!(streamer.update_focus(WORLD_CHUNK_SIZE, 0.0));
         assert!(slots.apply_changes(streamer.changes()));
-        assert_eq!(slots.occupied(), 25);
+        assert_eq!(slots.occupied(), 49);
         assert_eq!(
             slots.slots()[retained]
                 .expect("origin slot remains occupied")
@@ -891,7 +891,7 @@ mod tests {
             active_radius: 99,
         });
         assert!(streamer.update_focus(0.0, 0.0));
-        assert_eq!(streamer.active_chunks().len(), 25);
+        assert_eq!(streamer.active_chunks().len(), 49);
     }
 
     #[test]
@@ -899,6 +899,6 @@ mod tests {
         assert!(WorldChunkConfig::new(2, 1).is_none());
         assert!(WorldChunkConfig::new(0, MAX_WORLD_CHUNK_RADIUS + 1).is_none());
         assert!(WorldChunkConfig::new(-1, 2).is_none());
-        assert_eq!(WorldChunkConfig::default().max_active_chunks(), 25);
+        assert_eq!(WorldChunkConfig::default().max_active_chunks(), 49);
     }
 }
