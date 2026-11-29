@@ -162,6 +162,18 @@ impl Mesh {
         Self::from_data(device, &vertices, &indices, "riftbound-vehicle-wheel-mesh")
     }
 
+    /// Creates a smooth, low-poly ellipsoid surface for rounded character armor and limbs.
+    #[must_use]
+    pub fn character(device: &wgpu::Device) -> Option<Self> {
+        let (vertices, indices) = character_data();
+        Self::from_data(
+            device,
+            &vertices,
+            &indices,
+            "riftbound-character-ellipsoid-mesh",
+        )
+    }
+
     /// Creates a faceted octahedral crystal mesh with alternating cyan facets.
     #[must_use]
     pub fn crystal(device: &wgpu::Device) -> Option<Self> {
@@ -235,6 +247,49 @@ impl Mesh {
     pub const fn index_count(&self) -> u32 {
         self.index_count
     }
+}
+
+fn character_data() -> (Vec<MeshVertex>, Vec<u16>) {
+    const LATITUDE_SEGMENTS: usize = 12;
+    const LONGITUDE_SEGMENTS: usize = 16;
+    let mut vertices = Vec::with_capacity((LATITUDE_SEGMENTS + 1) * (LONGITUDE_SEGMENTS + 1));
+    let mut indices = Vec::with_capacity(LATITUDE_SEGMENTS * LONGITUDE_SEGMENTS * 6);
+
+    for latitude in 0..=LATITUDE_SEGMENTS {
+        let theta = std::f32::consts::PI
+            * f32::from(u8::try_from(latitude).expect("latitude segment fits in u8"))
+            / f32::from(
+                u8::try_from(LATITUDE_SEGMENTS).expect("latitude segment count fits in u8"),
+            );
+        let ring = theta.sin();
+        let y = theta.cos();
+        for longitude in 0..=LONGITUDE_SEGMENTS {
+            let phi = std::f32::consts::TAU
+                * f32::from(u8::try_from(longitude).expect("longitude segment fits in u8"))
+                / f32::from(
+                    u8::try_from(LONGITUDE_SEGMENTS).expect("longitude segment count fits in u8"),
+                );
+            let shade = 0.88 + 0.12 * y.max(0.0);
+            vertices.push(MeshVertex {
+                position: [ring * phi.cos(), y, ring * phi.sin()],
+                color: [0.76 * shade, 0.82 * shade, 0.90 * shade],
+            });
+        }
+    }
+
+    let stride = LONGITUDE_SEGMENTS + 1;
+    for latitude in 0..LATITUDE_SEGMENTS {
+        for longitude in 0..LONGITUDE_SEGMENTS {
+            let top = latitude * stride + longitude;
+            let bottom = top + stride;
+            let a = u16::try_from(top).expect("character mesh vertex count fits u16");
+            let b = u16::try_from(bottom).expect("character mesh vertex count fits u16");
+            let c = u16::try_from(top + 1).expect("character mesh vertex count fits u16");
+            let d = u16::try_from(bottom + 1).expect("character mesh vertex count fits u16");
+            indices.extend_from_slice(&[a, b, c, c, b, d]);
+        }
+    }
+    (vertices, indices)
 }
 
 fn valid_index_data(vertex_count: usize, indices: &[u16]) -> bool {
@@ -677,7 +732,7 @@ fn terrain_light_factor(world_x: f32, world_z: f32) -> f32 {
 /// This saves one terrain-field evaluation for every generated terrain vertex.
 fn terrain_light_factor_with_center(world_x: f32, world_z: f32, center_height: f32) -> f32 {
     const SAMPLE_STEP: f32 = 2.0;
-    const LIGHT: [f32; 3] = [-0.42426407, 0.84852815, -0.31622776];
+    const LIGHT: [f32; 3] = [-0.424_264_07, 0.848_528_15, -0.316_227_76];
     if !center_height.is_finite() {
         return 0.82;
     }
@@ -1499,6 +1554,18 @@ fn cube_data() -> (Vec<MeshVertex>, Vec<u16>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn character_mesh_has_finite_ellipsoid_geometry() {
+        let (vertices, indices) = super::character_data();
+        assert_eq!(vertices.len(), 221);
+        assert_eq!(indices.len(), 1_152);
+        assert!(super::valid_index_data(vertices.len(), &indices));
+        assert!(vertices.iter().all(|vertex| {
+            vertex.position.iter().all(|value| value.is_finite())
+                && vertex.color.iter().all(|value| value.is_finite())
+        }));
+    }
+
     use super::*;
 
     #[test]

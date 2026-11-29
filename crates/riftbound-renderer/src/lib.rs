@@ -199,6 +199,7 @@ impl Renderer {
             Mesh::vehicle_body(&device).ok_or("Failed to create vehicle body mesh")?,
             Mesh::vehicle_wheel(&device).ok_or("Failed to create vehicle wheel mesh")?,
             Mesh::vehicle_particle(&device).ok_or("Failed to create vehicle particle mesh")?,
+            Mesh::character(&device).ok_or("Failed to create character mesh")?,
         ];
         let scene = starter_scene();
         let mesh_batches = create_mesh_batches(&device, &scene, meshes.len())?;

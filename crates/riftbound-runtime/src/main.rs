@@ -1912,6 +1912,7 @@ fn spawn_character_part(
         .expect("character part entity ID space available");
     assert!(scene.set_parent(id, Some(player)));
     assert!(scene.set_material(id, material));
+    assert!(scene.set_mesh(id, MeshId::CHARACTER));
     id
 }
 
@@ -1947,7 +1948,6 @@ fn build_player_character(scene: &mut Scene, player: EntityId) -> CharacterParts
         character_part_transform(0.0, 1.15, 0.0, 0.0, 0.0, 0.0, 0.38, 0.38, 0.38),
         MaterialId::DEFAULT,
     );
-    assert!(scene.set_mesh(head, MeshId::CRYSTAL));
 
     let left_arm = spawn_character_part(
         scene,
