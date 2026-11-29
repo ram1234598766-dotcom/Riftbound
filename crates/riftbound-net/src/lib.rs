@@ -199,6 +199,21 @@ pub async fn serve() {
     let app = Router::new()
         .route("/", get(index))
         .route("/health", get(health))
+        .route("/vendor/three.module.js", get(three_module))
+        .route("/vendor/three.core.js", get(three_core))
+        .route("/vendor/loaders/GLTFLoader.js", get(gltf_loader))
+        .route(
+            "/vendor/utils/BufferGeometryUtils.js",
+            get(buffer_geometry_utils),
+        )
+        .route("/vendor/SkeletonUtils.js", get(skeleton_utils))
+        .route("/assets/player.glb", get(player_model))
+        .route("/assets/car.glb", get(car_model))
+        .route("/assets/van.glb", get(van_model))
+        .route("/assets/tree.glb", get(tree_model))
+        .route("/assets/rock.glb", get(rock_model))
+        .route("/assets/bush.glb", get(bush_model))
+        .route("/assets/Textures/colormap.png", get(vehicle_texture))
         .route("/ws", get(websocket))
         .with_state(state);
     let address = SocketAddr::from(([0, 0, 0, 0], PORT));
@@ -220,6 +235,79 @@ pub async fn serve() {
 
 async fn index() -> Html<&'static str> {
     Html(include_str!("../../../index.html"))
+}
+
+async fn three_module() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "text/javascript; charset=utf-8")],
+        include_bytes!("../../../vendor/three.module.js"),
+    )
+}
+async fn three_core() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "text/javascript; charset=utf-8")],
+        include_bytes!("../../../vendor/three.core.js"),
+    )
+}
+async fn gltf_loader() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "text/javascript; charset=utf-8")],
+        include_bytes!("../../../vendor/loaders/GLTFLoader.js"),
+    )
+}
+async fn buffer_geometry_utils() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "text/javascript; charset=utf-8")],
+        include_bytes!("../../../vendor/utils/BufferGeometryUtils.js"),
+    )
+}
+async fn skeleton_utils() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "text/javascript; charset=utf-8")],
+        include_bytes!("../../../vendor/SkeletonUtils.js"),
+    )
+}
+async fn player_model() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "model/gltf-binary")],
+        include_bytes!("../../../assets/models/player.glb"),
+    )
+}
+async fn car_model() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "model/gltf-binary")],
+        include_bytes!("../../../assets/models/car.glb"),
+    )
+}
+async fn van_model() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "model/gltf-binary")],
+        include_bytes!("../../../assets/models/van.glb"),
+    )
+}
+async fn tree_model() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "model/gltf-binary")],
+        include_bytes!("../../../assets/models/tree.glb"),
+    )
+}
+async fn rock_model() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "model/gltf-binary")],
+        include_bytes!("../../../assets/models/rock.glb"),
+    )
+}
+async fn vehicle_texture() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "image/png")],
+        include_bytes!("../../../assets/Textures/colormap.png"),
+    )
+}
+async fn bush_model() -> ([(&'static str, &'static str); 1], &'static [u8]) {
+    (
+        [("content-type", "model/gltf-binary")],
+        include_bytes!("../../../assets/models/bush.glb"),
+    )
 }
 
 async fn health() -> (StatusCode, &'static str) {

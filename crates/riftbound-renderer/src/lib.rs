@@ -150,7 +150,7 @@ impl Renderer {
         });
         let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("riftbound-camera-uniform"),
-            contents: &camera_bytes(config.width, config.height, [0.0; 3], 0.588, 0.40, 6.2),
+            contents: &camera_bytes(config.width, config.height, [0.0; 3], 0.588, 0.48, 9.5),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
         let camera_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -199,6 +199,7 @@ impl Renderer {
             Mesh::vehicle_body(&device).ok_or("Failed to create vehicle body mesh")?,
             Mesh::vehicle_wheel(&device).ok_or("Failed to create vehicle wheel mesh")?,
             Mesh::vehicle_particle(&device).ok_or("Failed to create vehicle particle mesh")?,
+            Mesh::character(&device).ok_or("Failed to create character mesh")?,
         ];
         let scene = starter_scene();
         let mesh_batches = create_mesh_batches(&device, &scene, meshes.len())?;
@@ -246,8 +247,8 @@ impl Renderer {
             scene,
             camera_offset: [0.0; 3],
             camera_yaw: 0.588,
-            camera_pitch: 0.40,
-            camera_distance: 6.2,
+            camera_pitch: 0.70,
+            camera_distance: 23.0,
         })
     }
 
@@ -453,7 +454,7 @@ impl Renderer {
         if !distance_delta.is_finite() {
             return;
         }
-        self.camera_distance = (self.camera_distance + distance_delta).clamp(3.0, 12.0);
+        self.camera_distance = (self.camera_distance + distance_delta).clamp(8.0, 42.0);
         self.visibility_dirty = true;
         self.write_camera();
     }
@@ -1275,7 +1276,7 @@ fn camera_bytes(
         1.0,
     ];
     let near = 0.1_f32;
-    let far = 100.0_f32;
+    let far = 420.0_f32;
     let focal = 1.0 / (45.0_f32.to_radians() * 0.5).tan();
     let projection = [
         focal / aspect,

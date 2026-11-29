@@ -377,14 +377,24 @@ impl ApplicationHandler for RiftboundApp {
             Ok(mut renderer) => {
                 let mut scene = renderer.scene().clone();
                 build_arena(&mut scene);
-                let spawn_position =
-                    saved_position.map_or(Vec3::new(0.0, PLAYER_RADIUS + 0.01, -4.0), |saved| {
+                let spawn_position = saved_position.map_or_else(
+                    || {
+                        let x: f32 = 0.0;
+                        let z: f32 = -4.0;
+                        Vec3::new(
+                            x,
+                            world_terrain_sample(x, z).height + PLAYER_RADIUS + 0.01,
+                            z,
+                        )
+                    },
+                    |saved| {
                         Vec3::new(
                             saved.x,
                             world_terrain_sample(saved.x, saved.z).height + PLAYER_RADIUS + 0.01,
                             saved.z,
                         )
-                    });
+                    },
+                );
                 let player_transform = Transform3::new(
                     spawn_position,
                     Vec3::new(0.0, 0.0, 0.0),
@@ -397,8 +407,13 @@ impl ApplicationHandler for RiftboundApp {
                 let player_parts = build_player_character(&mut scene, player);
                 let (vehicle, vehicle_wheels) = build_vehicle(&mut scene);
                 let vehicle_dust_entities = build_vehicle_dust_particles(&mut scene);
+                let vehicle_spawn = Vec3::new(0.0, 0.0, -1.2);
                 let vehicle_state = VehicleState {
-                    position: Vec3::new(0.0, 0.58, -1.2),
+                    position: Vec3::new(
+                        vehicle_spawn.x,
+                        world_terrain_sample(vehicle_spawn.x, vehicle_spawn.z).height + 0.58,
+                        vehicle_spawn.z,
+                    ),
                     ..VehicleState::default()
                 };
                 let vehicle_suspension = SuspensionState::default();
@@ -1897,6 +1912,7 @@ fn spawn_character_part(
         .expect("character part entity ID space available");
     assert!(scene.set_parent(id, Some(player)));
     assert!(scene.set_material(id, material));
+    assert!(scene.set_mesh(id, MeshId::CHARACTER));
     id
 }
 
@@ -1932,7 +1948,6 @@ fn build_player_character(scene: &mut Scene, player: EntityId) -> CharacterParts
         character_part_transform(0.0, 1.15, 0.0, 0.0, 0.0, 0.0, 0.38, 0.38, 0.38),
         MaterialId::DEFAULT,
     );
-    assert!(scene.set_mesh(head, MeshId::CRYSTAL));
 
     let left_arm = spawn_character_part(
         scene,
@@ -2218,171 +2233,16 @@ fn spawn_box(scene: &mut Scene, position: Vec3, scale: Vec3, material: MaterialI
     scene.set_material(id, material);
 }
 
-// Keep the arena layout together so its geometry can be tuned as one authored level.
-#[allow(clippy::too_many_lines)]
+// The streamed landscape is the ground truth. Do not spawn the old arena's
+// overlapping flat floor, perimeter walls, or grid inlays over the terrain.
 fn build_arena(scene: &mut Scene) {
-    // Four independently culled quadrants cover the same 20x20 walkable arena.
-    for (mesh, center_x, center_z) in [
-        (MeshId::TERRAIN_NW, -5.0, -5.0),
-        (MeshId::TERRAIN_NE, 5.0, -5.0),
-        (MeshId::TERRAIN_SW, -5.0, 5.0),
-        (MeshId::TERRAIN_SE, 5.0, 5.0),
-    ] {
-        let terrain = Transform3::new(
-            Vec3::new(center_x, 0.0, center_z),
-            Vec3::new(0.0, 0.0, 0.0),
-            Vec3::new(5.0, 1.0, 5.0),
-        );
-        if let Some(ground) = scene.spawn_with_mesh(terrain, mesh) {
-            scene.set_material(ground, MaterialId::DEFAULT);
-        }
-    }
-
-    // Four perimeter walls visually match the collision world's inner boundary.
-    spawn_box(
-        scene,
-        Vec3::new(-9.75, 1.0, 0.0),
-        Vec3::new(0.5, 2.0, 20.5),
-        MaterialId::RIFT,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(9.75, 1.0, 0.0),
-        Vec3::new(0.5, 2.0, 20.5),
-        MaterialId::RIFT,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(0.0, 1.0, -9.75),
-        Vec3::new(20.0, 2.0, 0.5),
-        MaterialId::RIFT,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(0.0, 1.0, 9.75),
-        Vec3::new(20.0, 2.0, 0.5),
-        MaterialId::RIFT,
-    );
-
-    // Solid amber blocks are both visible and registered in the collision world.
-    spawn_box(
-        scene,
-        Vec3::new(-2.0, 0.75, -1.0),
-        Vec3::new(1.5, 1.5, 1.5),
-        MaterialId::AMBER,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(2.5, 0.75, 1.5),
-        Vec3::new(1.5, 1.5, 1.5),
-        MaterialId::AMBER,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(0.0, 0.75, 4.0),
-        Vec3::new(2.0, 1.5, 1.5),
-        MaterialId::AMBER,
-    );
-
-    // Cyan corner pylons give the arena a readable silhouette and scale reference.
-    for x in [-8.6, 8.6] {
-        for z in [-8.6, 8.6] {
-            spawn_box(
-                scene,
-                Vec3::new(x, 1.7, z),
-                Vec3::new(0.55, 3.4, 0.55),
-                MaterialId::RIFT,
-            );
-            spawn_box(
-                scene,
-                Vec3::new(x, 3.5, z),
-                Vec3::new(0.95, 0.22, 0.95),
-                MaterialId::AMBER,
-            );
-        }
-    }
-
-    // Low floor inlays create directional lanes without blocking player movement.
-    for offset in [-6.0, -3.0, 3.0, 6.0] {
-        spawn_box(
-            scene,
-            Vec3::new(offset, 0.012, 0.0),
-            Vec3::new(0.08, 0.024, 15.0),
-            MaterialId::RIFT,
-        );
-        spawn_box(
-            scene,
-            Vec3::new(0.0, 0.013, offset),
-            Vec3::new(15.0, 0.026, 0.08),
-            MaterialId::RIFT,
-        );
-    }
-
-    // A raised, amber-edged landing pad frames the extraction beacon.
-    spawn_box(
-        scene,
-        Vec3::new(0.0, 0.025, -8.0),
-        Vec3::new(3.8, 0.05, 3.8),
-        MaterialId::DEFAULT,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(0.0, 0.06, -6.12),
-        Vec3::new(3.8, 0.07, 0.12),
-        MaterialId::AMBER,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(0.0, 0.06, -9.88),
-        Vec3::new(3.8, 0.07, 0.12),
-        MaterialId::AMBER,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(-1.88, 0.06, -8.0),
-        Vec3::new(0.12, 0.07, 3.8),
-        MaterialId::AMBER,
-    );
-    spawn_box(
-        scene,
-        Vec3::new(1.88, 0.06, -8.0),
-        Vec3::new(0.12, 0.07, 3.8),
-        MaterialId::AMBER,
-    );
     build_arena_architecture(scene);
     build_crystal_markers(scene);
 }
 
 fn build_arena_architecture(scene: &mut Scene) {
-    // Repeating wall fins make the perimeter read as a constructed facility.
-    for z in [-5.0, 0.0, 5.0] {
-        for x in [-9.18, 9.18] {
-            spawn_box(
-                scene,
-                Vec3::new(x, 1.65, z),
-                Vec3::new(0.18, 3.3, 0.42),
-                MaterialId::AMBER,
-            );
-            spawn_box(
-                scene,
-                Vec3::new(x, 3.35, z),
-                Vec3::new(0.34, 0.12, 0.58),
-                MaterialId::RIFT,
-            );
-        }
-    }
-    for x in [-5.0, 0.0, 5.0] {
-        for z in [-9.18, 9.18] {
-            spawn_box(
-                scene,
-                Vec3::new(x, 1.65, z),
-                Vec3::new(0.42, 3.3, 0.18),
-                MaterialId::AMBER,
-            );
-        }
-    }
-
-    // A gateway marks the extraction approach while leaving its center open.
+    // A compact, freestanding landmark frames the extraction route without
+    // recreating the old perimeter enclosure around the open world.
     for x in [-2.15, 2.15] {
         spawn_box(
             scene,
@@ -2443,7 +2303,7 @@ fn world_collision_world() -> CollisionWorld {
 /// Deterministic obstacle footprints for each active terrain chunk.
 #[allow(clippy::cast_precision_loss)] // Chunk indices and generated offsets are tightly bounded.
 fn world_obstacle_footprints(chunks: &[WorldChunkRequest]) -> Vec<Aabb2> {
-    let mut obstacles = Vec::with_capacity(chunks.len() * 2);
+    let mut obstacles = Vec::with_capacity(chunks.len() * 22);
     for request in chunks {
         let mut hash = request.coord.x.cast_unsigned().wrapping_mul(0x9E37_79B9)
             ^ request.coord.z.cast_unsigned().wrapping_mul(0x85EB_CA6B);
@@ -2452,17 +2312,21 @@ fn world_obstacle_footprints(chunks: &[WorldChunkRequest]) -> Vec<Aabb2> {
         hash ^= hash >> 15;
         let origin_x = request.coord.x as f32 * WORLD_CHUNK_SIZE;
         let origin_z = request.coord.z as f32 * WORLD_CHUNK_SIZE;
+        // Keep a meaningful but bounded vegetation/rock population in every
+        // streamed chunk. Detailed chunks receive 22 candidates; distant chunks
+        // retain 8 larger-scale silhouettes to control draw calls and memory.
         let prop_count = match request.lod {
-            riftbound_core::WorldChunkLod::Detailed => 2_u32,
-            riftbound_core::WorldChunkLod::Distant => 1_u32,
+            riftbound_core::WorldChunkLod::Detailed => 22_u32,
+            riftbound_core::WorldChunkLod::Distant => 8_u32,
         };
         for index in 0..prop_count {
             let selector = hash
                 .rotate_left(index * 11)
-                .wrapping_add(index * 0x9E37_79B9);
-            let side = if selector & 1 == 0 { -1.0 } else { 1.0 };
-            let center_x = origin_x + side * (13.0 + (selector % 9) as f32);
-            let center_z = origin_z + 10.0 + ((selector >> 8) % 40) as f32;
+                .wrapping_add(index.wrapping_mul(0x9E37_79B9));
+            // Distribute props across the actual [-32, 32] chunk footprint.
+            // Position hashing keeps results stable across streaming order.
+            let center_x = origin_x - 27.0 + (selector % 5_400) as f32 * 0.01;
+            let center_z = origin_z - 27.0 + ((selector >> 8) % 5_400) as f32 * 0.01;
             let half_size = 0.65 + ((selector >> 16) % 8) as f32 * 0.12;
 
             // Keep generated props out of the primary road and both branch roads.
@@ -2661,7 +2525,7 @@ mod world_prop_tests {
     }
 
     #[test]
-    fn distant_chunks_use_half_the_detailed_prop_budget() {
+    fn detailed_chunks_use_a_higher_prop_budget_than_distant_chunks() {
         let coord = riftbound_core::WorldChunkCoord { x: 4, z: -2 };
         let detailed = [WorldChunkRequest {
             coord,
@@ -2673,10 +2537,11 @@ mod world_prop_tests {
             lod: riftbound_core::WorldChunkLod::Distant,
             distance_squared: 1,
         }];
-        assert_eq!(
-            world_obstacle_footprints(&detailed).len(),
-            world_obstacle_footprints(&distant).len() * 2
-        );
+        let detailed_count = world_obstacle_footprints(&detailed).len();
+        let distant_count = world_obstacle_footprints(&distant).len();
+        assert!(detailed_count > distant_count);
+        assert!(detailed_count <= 22);
+        assert!(distant_count <= 8);
     }
 
     #[test]
@@ -2716,7 +2581,7 @@ mod world_prop_tests {
                 && footprint.min_x < footprint.max_x
                 && footprint.min_z < footprint.max_z
         }));
-        assert!(first.len() <= chunks.len() * 2);
+        assert!(first.len() <= chunks.len() * 22);
     }
 
     #[test]

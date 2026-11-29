@@ -162,6 +162,18 @@ impl Mesh {
         Self::from_data(device, &vertices, &indices, "riftbound-vehicle-wheel-mesh")
     }
 
+    /// Creates a smooth, low-poly ellipsoid surface for rounded character armor and limbs.
+    #[must_use]
+    pub fn character(device: &wgpu::Device) -> Option<Self> {
+        let (vertices, indices) = character_data();
+        Self::from_data(
+            device,
+            &vertices,
+            &indices,
+            "riftbound-character-ellipsoid-mesh",
+        )
+    }
+
     /// Creates a faceted octahedral crystal mesh with alternating cyan facets.
     #[must_use]
     pub fn crystal(device: &wgpu::Device) -> Option<Self> {
@@ -193,7 +205,7 @@ impl Mesh {
     /// Chunks are 64 world units wide. Adjacent chunks sample identical border coordinates.
     #[must_use]
     pub fn world_terrain_chunk(device: &wgpu::Device, chunk_x: i32, chunk_z: i32) -> Option<Self> {
-        let (vertices, indices) = world_terrain_chunk_data(chunk_x, chunk_z, 9)?;
+        let (vertices, indices) = world_terrain_chunk_data(chunk_x, chunk_z, 33)?;
         Self::from_data(
             device,
             &vertices,
@@ -209,7 +221,7 @@ impl Mesh {
         chunk_x: i32,
         chunk_z: i32,
     ) -> Option<Self> {
-        let (vertices, indices) = world_terrain_chunk_data(chunk_x, chunk_z, 5)?;
+        let (vertices, indices) = world_terrain_chunk_data(chunk_x, chunk_z, 17)?;
         Self::from_data(
             device,
             &vertices,
@@ -235,6 +247,49 @@ impl Mesh {
     pub const fn index_count(&self) -> u32 {
         self.index_count
     }
+}
+
+fn character_data() -> (Vec<MeshVertex>, Vec<u16>) {
+    const LATITUDE_SEGMENTS: usize = 12;
+    const LONGITUDE_SEGMENTS: usize = 16;
+    let mut vertices = Vec::with_capacity((LATITUDE_SEGMENTS + 1) * (LONGITUDE_SEGMENTS + 1));
+    let mut indices = Vec::with_capacity(LATITUDE_SEGMENTS * LONGITUDE_SEGMENTS * 6);
+
+    for latitude in 0..=LATITUDE_SEGMENTS {
+        let theta = std::f32::consts::PI
+            * f32::from(u8::try_from(latitude).expect("latitude segment fits in u8"))
+            / f32::from(
+                u8::try_from(LATITUDE_SEGMENTS).expect("latitude segment count fits in u8"),
+            );
+        let ring = theta.sin();
+        let y = theta.cos();
+        for longitude in 0..=LONGITUDE_SEGMENTS {
+            let phi = std::f32::consts::TAU
+                * f32::from(u8::try_from(longitude).expect("longitude segment fits in u8"))
+                / f32::from(
+                    u8::try_from(LONGITUDE_SEGMENTS).expect("longitude segment count fits in u8"),
+                );
+            let shade = 0.88 + 0.12 * y.max(0.0);
+            vertices.push(MeshVertex {
+                position: [ring * phi.cos(), y, ring * phi.sin()],
+                color: [0.76 * shade, 0.82 * shade, 0.90 * shade],
+            });
+        }
+    }
+
+    let stride = LONGITUDE_SEGMENTS + 1;
+    for latitude in 0..LATITUDE_SEGMENTS {
+        for longitude in 0..LONGITUDE_SEGMENTS {
+            let top = latitude * stride + longitude;
+            let bottom = top + stride;
+            let a = u16::try_from(top).expect("character mesh vertex count fits u16");
+            let b = u16::try_from(bottom).expect("character mesh vertex count fits u16");
+            let c = u16::try_from(top + 1).expect("character mesh vertex count fits u16");
+            let d = u16::try_from(bottom + 1).expect("character mesh vertex count fits u16");
+            indices.extend_from_slice(&[a, c, b, c, d, b]);
+        }
+    }
+    (vertices, indices)
 }
 
 fn valid_index_data(vertex_count: usize, indices: &[u16]) -> bool {
@@ -657,12 +712,12 @@ fn vehicle_wheel_data() -> (Vec<MeshVertex>, Vec<u16>) {
 
 fn terrain_surface_color(surface: VehicleSurface) -> [f32; 3] {
     match surface {
-        VehicleSurface::Asphalt => [0.20, 0.23, 0.28],
-        VehicleSurface::Gravel => [0.42, 0.35, 0.25],
-        VehicleSurface::Mud => [0.24, 0.15, 0.10],
+        VehicleSurface::Asphalt => [0.075, 0.085, 0.095],
+        VehicleSurface::Gravel => [0.20, 0.31, 0.18],
+        VehicleSurface::Mud => [0.25, 0.14, 0.085],
         VehicleSurface::Sand => [0.62, 0.48, 0.28],
         VehicleSurface::Snow => [0.66, 0.76, 0.86],
-        VehicleSurface::Rock => [0.34, 0.38, 0.43],
+        VehicleSurface::Rock => [0.39, 0.32, 0.23],
     }
 }
 
@@ -677,7 +732,7 @@ fn terrain_light_factor(world_x: f32, world_z: f32) -> f32 {
 /// This saves one terrain-field evaluation for every generated terrain vertex.
 fn terrain_light_factor_with_center(world_x: f32, world_z: f32, center_height: f32) -> f32 {
     const SAMPLE_STEP: f32 = 2.0;
-    const LIGHT: [f32; 3] = [-0.42426407, 0.84852815, -0.31622776];
+    const LIGHT: [f32; 3] = [-0.424_264_07, 0.848_528_15, -0.316_227_76];
     if !center_height.is_finite() {
         return 0.82;
     }
@@ -863,7 +918,7 @@ fn world_terrain_chunk_data(
     chunk_z: i32,
     side: usize,
 ) -> Option<(Vec<MeshVertex>, Vec<u16>)> {
-    if ![5, 9].contains(&side) {
+    if ![5, 9, 17, 33].contains(&side) {
         return None;
     }
     // Keep world coordinates inside the sampler's documented precision range.
@@ -914,12 +969,10 @@ fn world_terrain_chunk_data(
         }
     }
 
-    // A 9x9 detailed edge meets a 5x5 distant edge at every second
-    // vertex. Collapse each intervening detailed edge height onto the line
-    // between those shared coarse samples. This makes the two boundary
-    // polylines geometrically identical, avoiding T-junction cracks without
-    // requiring the streamer to rebuild neighbours when their LOD changes.
-    if side == 9 {
+    // Adjacent terrain LODs use grids whose intervals differ by exactly two.
+    // Collapse odd edge samples onto their shared coarse-edge segments so 5x5,
+    // 9x9, and 17x17 chunks meet without T-junction cracks or neighbour rebuilds.
+    if side == 9 || side == 33 {
         for index in (1..side - 1).step_by(2) {
             for edge_index in [
                 index,
@@ -1501,6 +1554,35 @@ fn cube_data() -> (Vec<MeshVertex>, Vec<u16>) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn character_mesh_has_finite_ellipsoid_geometry() {
+        let (vertices, indices) = super::character_data();
+        assert_eq!(vertices.len(), 221);
+        assert_eq!(indices.len(), 1_152);
+        assert!(super::valid_index_data(vertices.len(), &indices));
+        for triangle in indices.chunks_exact(3) {
+            let a = vertices[usize::from(triangle[0])].position;
+            let b = vertices[usize::from(triangle[1])].position;
+            let c = vertices[usize::from(triangle[2])].position;
+            let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+            let normal = [
+                ab[1] * ac[2] - ab[2] * ac[1],
+                ab[2] * ac[0] - ab[0] * ac[2],
+                ab[0] * ac[1] - ab[1] * ac[0],
+            ];
+            let center = [a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]];
+            let facing = normal[0] * center[0] + normal[1] * center[1] + normal[2] * center[2];
+            if facing.abs() > 1.0e-6 {
+                assert!(facing > 0.0);
+            }
+        }
+        assert!(vertices.iter().all(|vertex| {
+            vertex.position.iter().all(|value| value.is_finite())
+                && vertex.color.iter().all(|value| value.is_finite())
+        }));
+    }
+
     use super::*;
 
     #[test]
@@ -1601,20 +1683,14 @@ mod tests {
 
     #[test]
     fn world_chunk_lod_uses_expected_grid_and_rejects_invalid_inputs() {
-        let detailed = world_terrain_chunk_data(0, 0, 9).expect("detailed chunk");
+        let detailed = world_terrain_chunk_data(0, 0, 33).expect("detailed chunk");
         let distant = world_terrain_chunk_data(0, 0, 5).expect("distant chunk");
-        assert_eq!(
-            detailed.0.len(),
-            81 + 4 * 8 * 4 + 9 * 4 + 8 * 4 + 5 * 4 + 4 * 4
-        );
+        assert_eq!(detailed.0.len(), 1801);
         assert_eq!(
             distant.0.len(),
             25 + 4 * 4 * 4 + 5 * 4 + 8 * 4 + 5 * 4 + 4 * 4
         );
-        assert_eq!(
-            detailed.1.len(),
-            384 + 4 * 8 * 6 + 8 * 3 * 6 + 8 * 6 + 4 * 3 * 6 + 4 * 6
-        );
+        assert_eq!(detailed.1.len(), 7632);
         assert_eq!(
             distant.1.len(),
             96 + 4 * 4 * 6 + 4 * 3 * 6 + 8 * 6 + 4 * 3 * 6 + 4 * 6
@@ -1698,7 +1774,7 @@ mod tests {
 
     #[test]
     fn world_chunk_vertex_colors_include_slope_lighting() {
-        for side in [5, 9] {
+        for side in [5, 9, 17, 33] {
             let (vertices, _) = world_terrain_chunk_data(11, 0, side).expect("sand-region chunk");
             let middle = side / 2;
             let vertex = vertices[middle * side + middle];
@@ -1756,7 +1832,7 @@ mod tests {
     #[test]
     fn terrain_skirts_extend_below_high_relief_edges_in_every_biome() {
         for (chunk_x, chunk_z) in [(11, 0), (-11, 0), (0, -11), (0, 11)] {
-            for side in [5, 9] {
+            for side in [5, 9, 17, 33] {
                 let (vertices, _) =
                     world_terrain_chunk_data(chunk_x, chunk_z, side).expect("biome chunk");
                 let skirt_vertices_per_edge = (side - 1) * 4;
@@ -1788,9 +1864,9 @@ mod tests {
 
     #[test]
     fn world_chunk_road_ribbon_is_raised_continuous_and_inside_chunk_edges() {
-        for side in [5, 9] {
+        for side in [5, 9, 17, 33] {
             let (vertices, indices) = world_terrain_chunk_data(0, 0, side).expect("world chunk");
-            let road_start = if side == 9 { 81 } else { 25 };
+            let road_start = side * side;
             let road_vertices = &vertices[road_start..road_start + side * 4];
             assert_eq!(road_vertices.len(), side * 4);
             assert!(road_vertices.iter().all(|vertex| {
@@ -1818,7 +1894,7 @@ mod tests {
 
     #[test]
     fn road_centre_markings_have_lod_independent_world_spacing() {
-        for side in [5, 9] {
+        for side in [5, 9, 17, 33] {
             let (vertices, indices) = world_terrain_chunk_data(0, 0, side).expect("road chunk");
             let base_vertices = side * side;
             let ribbon_vertices = side * 4;
@@ -1842,7 +1918,7 @@ mod tests {
 
     #[test]
     fn eastbound_spur_mesh_continues_across_streamed_chunks() {
-        for side in [5, 9] {
+        for side in [5, 9, 17, 33] {
             for (chunk_x, first_x, station_count) in [(0, 0.0, 5), (1, 32.0, 9), (2, 96.0, 9)] {
                 let (vertices, indices) =
                     world_terrain_chunk_data(chunk_x, 0, side).expect("spur chunk");
@@ -1871,7 +1947,7 @@ mod tests {
 
     #[test]
     fn eastbound_spur_markings_keep_world_spacing_across_chunks_and_lods() {
-        for side in [5, 9] {
+        for side in [5, 9, 17, 33] {
             for (chunk_x, first_dash, dash_count, station_count) in
                 [(0, 0.0, 4, 5), (1, 32.0, 8, 9), (2, 96.0, 8, 9)]
             {
@@ -1907,7 +1983,7 @@ mod tests {
 
     #[test]
     fn northbound_branch_mesh_continues_across_streamed_chunks_and_lods() {
-        for side in [5, 9] {
+        for side in [5, 9, 17, 33] {
             for (chunk_z, first_z, station_count, dash_count) in
                 [(0, 0.0, 5, 4), (-1, -32.0, 9, 8), (-2, -96.0, 5, 4)]
             {
@@ -1939,7 +2015,7 @@ mod tests {
 
     #[test]
     fn northbound_bridge_has_guardrails_and_support_piers_at_both_lods() {
-        for side in [5, 9] {
+        for side in [5, 9, 17, 33] {
             let (vertices, indices) = world_terrain_chunk_data(1, -1, side).expect("bridge chunk");
             let lower_rail_count = vertices
                 .iter()
@@ -1991,11 +2067,11 @@ mod tests {
 
     #[test]
     fn mixed_world_chunk_lods_share_identical_east_west_edge_samples() {
-        let detailed = world_terrain_chunk_data(0, 0, 9).expect("detailed chunk");
-        let distant = world_terrain_chunk_data(1, 0, 5).expect("distant chunk");
-        for (detailed_row, distant_row) in [(0, 0), (2, 1), (4, 2), (6, 3), (8, 4)] {
-            let detailed_vertex = detailed.0[detailed_row * 9 + 8];
-            let distant_vertex = distant.0[distant_row * 5];
+        let detailed = world_terrain_chunk_data(0, 0, 33).expect("detailed chunk");
+        let distant = world_terrain_chunk_data(1, 0, 17).expect("distant chunk");
+        for (detailed_row, distant_row) in (0..=16).map(|row| (row * 2, row)) {
+            let detailed_vertex = detailed.0[detailed_row * 33 + 32];
+            let distant_vertex = distant.0[distant_row * 17];
             let detailed_world_x = detailed_vertex.position[0];
             let distant_world_x = distant_vertex.position[0] + 64.0;
             assert!((detailed_world_x - 32.0).abs() < 1.0e-4);
@@ -2010,7 +2086,7 @@ mod tests {
 
     #[test]
     fn terrain_lighting_is_identical_on_all_adjacent_chunk_edges() {
-        for side in [5, 9] {
+        for side in [5, 9, 17, 33] {
             for (chunk_x, chunk_z) in [(-12, -12), (-1, -1), (0, 0), (10, 10)] {
                 let current = world_terrain_chunk_data(chunk_x, chunk_z, side)
                     .expect("current terrain chunk");
