@@ -246,8 +246,8 @@ impl Renderer {
             scene,
             camera_offset: [0.0; 3],
             camera_yaw: 0.588,
-            camera_pitch: 0.40,
-            camera_distance: 9.5,
+            camera_pitch: 0.54,
+            camera_distance: 28.0,
         })
     }
 
@@ -453,7 +453,7 @@ impl Renderer {
         if !distance_delta.is_finite() {
             return;
         }
-        self.camera_distance = (self.camera_distance + distance_delta).clamp(3.0, 12.0);
+        self.camera_distance = (self.camera_distance + distance_delta).clamp(8.0, 42.0);
         self.visibility_dirty = true;
         self.write_camera();
     }
