@@ -246,8 +246,8 @@ impl Renderer {
             scene,
             camera_offset: [0.0; 3],
             camera_yaw: 0.588,
-            camera_pitch: 0.54,
-            camera_distance: 28.0,
+            camera_pitch: 0.70,
+            camera_distance: 23.0,
         })
     }
 
