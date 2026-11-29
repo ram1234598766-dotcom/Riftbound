@@ -2443,7 +2443,7 @@ fn world_collision_world() -> CollisionWorld {
 /// Deterministic obstacle footprints for each active terrain chunk.
 #[allow(clippy::cast_precision_loss)] // Chunk indices and generated offsets are tightly bounded.
 fn world_obstacle_footprints(chunks: &[WorldChunkRequest]) -> Vec<Aabb2> {
-    let mut obstacles = Vec::with_capacity(chunks.len() * 2);
+    let mut obstacles = Vec::with_capacity(chunks.len() * 14);
     for request in chunks {
         let mut hash = request.coord.x.cast_unsigned().wrapping_mul(0x9E37_79B9)
             ^ request.coord.z.cast_unsigned().wrapping_mul(0x85EB_CA6B);
@@ -2452,17 +2452,21 @@ fn world_obstacle_footprints(chunks: &[WorldChunkRequest]) -> Vec<Aabb2> {
         hash ^= hash >> 15;
         let origin_x = request.coord.x as f32 * WORLD_CHUNK_SIZE;
         let origin_z = request.coord.z as f32 * WORLD_CHUNK_SIZE;
+        // Keep a meaningful but bounded vegetation/rock population in every
+        // streamed chunk. Detailed chunks receive 14 candidates; distant chunks
+        // retain 5 larger-scale silhouettes to control draw calls and memory.
         let prop_count = match request.lod {
-            riftbound_core::WorldChunkLod::Detailed => 2_u32,
-            riftbound_core::WorldChunkLod::Distant => 1_u32,
+            riftbound_core::WorldChunkLod::Detailed => 14_u32,
+            riftbound_core::WorldChunkLod::Distant => 5_u32,
         };
         for index in 0..prop_count {
             let selector = hash
                 .rotate_left(index * 11)
-                .wrapping_add(index * 0x9E37_79B9);
-            let side = if selector & 1 == 0 { -1.0 } else { 1.0 };
-            let center_x = origin_x + side * (13.0 + (selector % 9) as f32);
-            let center_z = origin_z + 10.0 + ((selector >> 8) % 40) as f32;
+                .wrapping_add(index.wrapping_mul(0x9E37_79B9));
+            // Distribute props across the actual [-32, 32] chunk footprint.
+            // Position hashing keeps results stable across streaming order.
+            let center_x = origin_x - 27.0 + (selector % 5_400) as f32 * 0.01;
+            let center_z = origin_z - 27.0 + ((selector >> 8) % 5_400) as f32 * 0.01;
             let half_size = 0.65 + ((selector >> 16) % 8) as f32 * 0.12;
 
             // Keep generated props out of the primary road and both branch roads.
@@ -2661,7 +2665,7 @@ mod world_prop_tests {
     }
 
     #[test]
-    fn distant_chunks_use_half_the_detailed_prop_budget() {
+    fn detailed_chunks_use_a_higher_prop_budget_than_distant_chunks() {
         let coord = riftbound_core::WorldChunkCoord { x: 4, z: -2 };
         let detailed = [WorldChunkRequest {
             coord,
@@ -2673,10 +2677,11 @@ mod world_prop_tests {
             lod: riftbound_core::WorldChunkLod::Distant,
             distance_squared: 1,
         }];
-        assert_eq!(
-            world_obstacle_footprints(&detailed).len(),
-            world_obstacle_footprints(&distant).len() * 2
-        );
+        let detailed_count = world_obstacle_footprints(&detailed).len();
+        let distant_count = world_obstacle_footprints(&distant).len();
+        assert!(detailed_count > distant_count);
+        assert!(detailed_count <= 14);
+        assert!(distant_count <= 5);
     }
 
     #[test]
@@ -2716,7 +2721,7 @@ mod world_prop_tests {
                 && footprint.min_x < footprint.max_x
                 && footprint.min_z < footprint.max_z
         }));
-        assert!(first.len() <= chunks.len() * 2);
+        assert!(first.len() <= chunks.len() * 14);
     }
 
     #[test]
